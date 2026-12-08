@@ -62,7 +62,7 @@ fn main() {
     };
 
     let bindings = bindings
-        .formatter(bindgen::Formatter::Prettyplease)
+        .formatter(bindgen::Formatter::None)
         .header_contents("core.h", "#include <frida-core.h>")
         // These libc declarations leak in through the devkit headers, and
         // bindgen declares them with C's types (`c_ulong`, `c_uint`), which
@@ -89,9 +89,11 @@ fn main() {
         .unwrap();
 
     let out_path = PathBuf::from(env::var("OUT_DIR").unwrap());
-    bindings
-        .write_to_file(out_path.join("bindings.rs"))
-        .unwrap();
+    std::fs::write(
+        out_path.join("bindings.rs"),
+        format_bindings(&bindings.to_string()),
+    )
+    .unwrap();
 
     if target_os == "windows" {
         for lib in [
@@ -147,5 +149,17 @@ fn link_android_compiler_rt_builtins() {
         _ => println!(
             "cargo:warning=frida-sys: could not resolve clang resource dir via '{cc}'; __clear_cache may be unresolved on android"
         ),
+    }
+}
+
+/// Formats the generated bindings so they can be read in an editor.
+///
+/// bindgen's own `prettyplease` feature is left off: bindgen takes syn 2 or 3, and Cargo can pair
+/// it with a prettyplease built on the other one, which does not compile. Both are this crate's
+/// own build dependencies instead, on one syn.
+fn format_bindings(source: &str) -> String {
+    match syn::parse_file(source) {
+        Ok(file) => prettyplease::unparse(&file),
+        Err(_) => source.to_owned(),
     }
 }
