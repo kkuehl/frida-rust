@@ -157,7 +157,7 @@ impl DeviceManager {
     /// # Arguments
     ///
     /// - `id`: the device identifier
-    /// - `timeout`: how long to wait for a match, or zero not to wait `None` waits for ever.
+    /// - `timeout`: how long to wait for a match, or zero not to wait. `None` waits for ever.
     ///
     /// Returns the matching device
     ///
@@ -212,7 +212,7 @@ impl DeviceManager {
     /// # Arguments
     ///
     /// - `type_`: the kind of device to look for
-    /// - `timeout`: how long to wait for a match, or zero not to wait `None` waits for ever.
+    /// - `timeout`: how long to wait for a match, or zero not to wait. `None` waits for ever.
     ///
     /// Returns the matching device
     ///
@@ -267,7 +267,7 @@ impl DeviceManager {
     /// # Arguments
     ///
     /// - `predicate`: function deciding whether a device matches (Called on frida-core's thread, while this call waits.)
-    /// - `timeout`: how long to wait for a match, or zero not to wait `None` waits for ever.
+    /// - `timeout`: how long to wait for a match, or zero not to wait. `None` waits for ever.
     ///
     /// Returns the matching device
     ///
@@ -344,7 +344,7 @@ impl DeviceManager {
     /// # Arguments
     ///
     /// - `id`: the device identifier
-    /// - `timeout`: how long to wait for a match, or zero not to wait `None` waits for ever.
+    /// - `timeout`: how long to wait for a match, or zero not to wait. `None` waits for ever.
     ///
     /// Returns the device, or null if not found
     ///
@@ -398,7 +398,7 @@ impl DeviceManager {
     /// # Arguments
     ///
     /// - `type_`: the kind of device to look for
-    /// - `timeout`: how long to wait for a match, or zero not to wait `None` waits for ever.
+    /// - `timeout`: how long to wait for a match, or zero not to wait. `None` waits for ever.
     ///
     /// Returns the device, or null if not found
     ///
@@ -468,7 +468,7 @@ impl DeviceManager {
     /// # Arguments
     ///
     /// - `predicate`: function deciding whether a device matches (Called on frida-core's thread, while this call waits.)
-    /// - `timeout`: how long to wait for a match, or zero not to wait `None` waits for ever.
+    /// - `timeout`: how long to wait for a match, or zero not to wait. `None` waits for ever.
     ///
     /// Returns the device, or null if not found
     ///

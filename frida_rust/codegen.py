@@ -2211,7 +2211,7 @@ class Generator:
             plan.decl = f"{name}: Option<std::time::Duration>"
             plan.pre.append(f"let {name}_raw = {M}::timeout_ms({name})?;\n")
             plan.fallible = True
-            plan.doc = (p.doc + " " if p.doc else "") + "`None` waits for ever."
+            plan.doc = (p.doc.rstrip(".") + ". " if p.doc else "") + "`None` waits for ever."
             plan.doc = plan.doc.replace("milliseconds to wait", "how long to wait").replace("or 0 to not wait", "or zero not to wait")
             args[index] = f"{name}_raw"
             return plan
