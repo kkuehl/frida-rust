@@ -161,6 +161,28 @@ jobs:
         run: cd frida && cargo test --target ${{ matrix.target }} --features=auto-download
       - name: Test Frida with all features
         run: cd frida && cargo test --target ${{ matrix.target }} --all-features
+  examples:
+    name: Build and run examples
+    # The examples are not in the workspace's default members, so the check job does
+    # not touch them. Build them here so they cannot drift from the generated
+    # bindings, and run the one-liners that only need the local device to prove they
+    # still work end to end.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          profile: minimal
+          toolchain: stable
+          override: true
+      - name: Build every example
+        # linux-no-std is a nightly-only example and is built by the check job's
+        # no_std leg instead.
+        run: cargo build --workspace --exclude linux-no-std
+      - name: Run the local-device examples
+        run: cargo run -p hello && cargo run -p get_processes
   docs:
     name: Build Documentation
     runs-on: ubuntu-latest
