@@ -184,8 +184,20 @@ jobs:
           override: true
       - name: Build every example
         # linux-no-std is a nightly-only example and is built by the check job's
-        # no_std leg instead.
-        run: cargo build --workspace --exclude linux-no-std
+        # no_std leg instead. inject_lib_blob and inject_lib_file embed their own
+        # cdylib from target/release, so they need a release build of their --lib
+        # first and are built in the next step.
+        run: >-
+          cargo build --workspace
+          --exclude linux-no-std
+          --exclude inject_lib_blob
+          --exclude inject_lib_file
+      - name: Build the injector examples
+        run: |
+          cargo build --release -p inject_lib_blob --lib
+          cargo build --release -p inject_lib_blob
+          cargo build --release -p inject_lib_file --lib
+          cargo build --release -p inject_lib_file
       - name: Run the local-device examples
         run: cargo run -p hello && cargo run -p get_processes
   docs:
