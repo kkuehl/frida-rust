@@ -9,8 +9,10 @@
 //!
 //! A request is a message posted to the script, `["frida:rpc", id, "call", name, args]` or
 //! `["frida:rpc", id, "list"]`. The script answers with `send()`:
-//! `["frida:rpc", id, "ok", value]`, with binary data beside it when the export returned
-//! an `ArrayBuffer`, or `["frida:rpc", id, "error", message, name, stack, ...]`.
+//! `["frida:rpc", id, "ok", value]`, or `["frida:rpc", id, "error", message, name, stack, ...]`.
+//! An export that returned an `ArrayBuffer` answers `["frida:rpc", id, "ok", undefined]` with
+//! the bytes as binary data beside it, and one that returned `[value, ArrayBuffer]` answers
+//! `["frida:rpc", id, "ok", undefined, value]` with them.
 //!
 //! Each script gets one [`RpcState`], made on its first request and kept on the
 //! script object itself, so that every handle to the script shares it. It connects a
@@ -132,10 +134,18 @@ impl RpcState {
             return;
         };
         let reply = match items.get(2).and_then(Value::as_str) {
-            Some("ok") => Ok((
-                items.get(3).cloned().unwrap_or(Value::Null),
-                data.map(<[u8]>::to_vec),
-            )),
+            Some("ok") => {
+                // Beside binary data the value, if the export gave one, comes one place
+                // later: `[..., "ok", undefined, value]`.
+                let value = match data {
+                    Some(_) if items.len() > 4 => items.get(4),
+                    _ => items.get(3),
+                };
+                Ok((
+                    value.cloned().unwrap_or(Value::Null),
+                    data.map(<[u8]>::to_vec),
+                ))
+            }
             Some("error") => Err(Error::rpc(
                 items
                     .get(3)

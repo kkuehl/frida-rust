@@ -153,7 +153,8 @@ impl Script {
     }
 
     /// As [`call_export`](Self::call_export), with the binary data the reply carries:
-    /// an export that returns an `ArrayBuffer` sends its bytes this way.
+    /// an export that returns an `ArrayBuffer` sends its bytes this way, with `Value::Null`
+    /// for the value, and one that returns `[value, ArrayBuffer]` sends both.
     ///
     /// # Errors
     ///
