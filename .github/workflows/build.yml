@@ -121,6 +121,11 @@ jobs:
         run: cd frida-gum && cargo test --target ${{ matrix.target }} --all-features
   test-frida:
     name: Test Frida
+    # A frida-core exit hang is intermittent on the Windows runner (the whole
+    # cargo-test step stalled once for the six-hour job lifetime after the gir
+    # tests passed). Bound it so a recurrence fails fast instead of stalling
+    # the workflow until GitHub cancels it.
+    timeout-minutes: 30
     strategy:
       matrix:
         os: [ubuntu-latest, macOS-latest, windows-latest]
