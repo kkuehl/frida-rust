@@ -4,7 +4,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manager = DeviceManager::new()?;
     let device = manager.get_local_device()?;
     let args: Vec<String> = std::env::args().collect();
-    let pid = args[1].parse::<u32>()?;
+    let [_, pid] = args.as_slice() else {
+        eprintln!("Usage: {} <PID>", args[0]);
+        std::process::exit(1);
+    };
+    let pid = pid.parse::<u32>()?;
 
     println!("[*] Frida version: {}", frida::version());
     println!("[*] Device name: {}", device.name());

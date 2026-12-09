@@ -38,9 +38,10 @@ fn main() -> Result<(), frida::Error> {
     // uses Scope::Minimal and returns an empty parameter map.
     let processes = device.enumerate_processes_with_scope(Scope::Full, None)?;
 
+    // Windows reports a name in whatever case the program was started with ("PING.EXE").
     let matches: Vec<_> = processes
         .iter()
-        .filter(|p| p.name() == target_name)
+        .filter(|p| p.name().eq_ignore_ascii_case(&target_name))
         .collect();
 
     if matches.is_empty() {
