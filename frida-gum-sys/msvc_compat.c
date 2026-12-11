@@ -151,4 +151,22 @@ void __stdcall __std_rotate(
     free(buf);
 }
 
+
+/* Additional helpers required by the prebuilt V8 devkit ------------------ */
+const void* __stdcall __std_max_element_8i(const void* const _First, const void* const _Last) {
+    const __int64* first = (const __int64*)_First; const __int64* last = (const __int64*)_Last; const __int64* max = first;
+    for (; first != last; ++first) { if (*first > *max) max = first; } return max;
+}
+const void* __stdcall __std_min_element_8i(const void* const _First, const void* const _Last) {
+    const __int64* first = (const __int64*)_First; const __int64* last = (const __int64*)_Last; const __int64* min = first;
+    for (; first != last; ++first) { if (*first < *min) min = first; } return min;
+}
+void* __stdcall __std_unique_4(void* _First, void* _Last) {
+    unsigned int* first = (unsigned int*)_First; unsigned int* last = (unsigned int*)_Last; if (first == last) return first;
+    unsigned int* result = first; while (++first != last) { if (!(*result == *first) && ++result != first) *result = *first; } return ++result;
+}
+void* __stdcall __std_unique_8(void* _First, void* _Last) {
+    unsigned __int64* first = (unsigned __int64*)_First; unsigned __int64* last = (unsigned __int64*)_Last; if (first == last) return first;
+    unsigned __int64* result = first; while (++first != last) { if (!(*result == *first) && ++result != first) *result = *first; } return ++result;
+}
 #endif /* _MSC_VER < 1950 */
