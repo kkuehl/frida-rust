@@ -131,7 +131,7 @@ fn device_enumerates_processes() {
 
 /// `session.ts`: "should have some metadata".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -165,7 +165,7 @@ fn evaluate(
 
 /// `session.ts`: "should support specifying which script runtime to use".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -207,7 +207,7 @@ fn session_supports_specifying_which_script_runtime_to_use() {
 
 /// `script.ts`: "should support rpc".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -317,7 +317,7 @@ fn wait_forever(
 
 /// `script.ts`: "should fail rpc request if post() fails".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -338,7 +338,7 @@ fn script_fails_rpc_request_if_post_fails() {
 
 /// `script.ts`: "should fail rpc request if script is unloaded mid-request".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -360,7 +360,7 @@ fn script_fails_rpc_request_if_script_is_unloaded_mid_request() {
 
 /// `script.ts`: "should fail rpc request if session gets detached mid-request".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -382,7 +382,7 @@ fn script_fails_rpc_request_if_session_gets_detached_mid_request() {
 
 /// `script.ts`: "should fail rpc request if cancelled mid-request".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -407,7 +407,7 @@ fn script_fails_rpc_request_if_cancelled_mid_request() {
 
 /// `script.ts`: "should support custom log handler".
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]

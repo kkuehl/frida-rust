@@ -399,7 +399,7 @@ fn applications_are_listed_with_their_identifiers() {
 /// frida-swift: `testSpawnResumeKill`; frida-python: `test_attach_accepts_pid`.
 #[cfg(not(target_os = "android"))]
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -445,7 +445,7 @@ fn report_of(options: &SpawnOptions, output: &std::path::Path) -> String {
 /// inherits.
 #[cfg(not(target_os = "android"))]
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
@@ -472,7 +472,7 @@ fn spawn_arguments_and_env_reach_the_program() {
 /// Not on Windows, where a program cannot start without the system's variables.
 #[cfg(all(unix, not(target_os = "android")))]
 #[cfg_attr(
-    target_os = "macos",
+    all(target_os = "macos", target_arch = "x86_64"),
     ignore = "frida-core cannot spawn a target on the macOS runner"
 )]
 #[test]
