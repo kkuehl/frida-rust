@@ -398,10 +398,6 @@ fn applications_are_listed_with_their_identifiers() {
 
 /// frida-swift: `testSpawnResumeKill`; frida-python: `test_attach_accepts_pid`.
 #[cfg(not(target_os = "android"))]
-#[cfg_attr(
-    all(target_os = "macos", target_arch = "x86_64"),
-    ignore = "frida-core cannot spawn a target on the macOS runner"
-)]
 #[test]
 fn a_program_is_spawned_resumed_attached_to_and_killed() {
     let _serial = serial();
@@ -444,10 +440,6 @@ fn report_of(options: &SpawnOptions, output: &std::path::Path) -> String {
 /// The arguments choose what the program runs, and `env` adds to the environment it
 /// inherits.
 #[cfg(not(target_os = "android"))]
-#[cfg_attr(
-    all(target_os = "macos", target_arch = "x86_64"),
-    ignore = "frida-core cannot spawn a target on the macOS runner"
-)]
 #[test]
 fn spawn_arguments_and_env_reach_the_program() {
     let directory = tempfile::tempdir().expect("a temporary directory");
@@ -471,10 +463,6 @@ fn spawn_arguments_and_env_reach_the_program() {
 /// frida-python: `test_spawn_accepts_envp_and_bytes_argv`. `envp` is the whole environment.
 /// Not on Windows, where a program cannot start without the system's variables.
 #[cfg(all(unix, not(target_os = "android")))]
-#[cfg_attr(
-    all(target_os = "macos", target_arch = "x86_64"),
-    ignore = "frida-core cannot spawn a target on the macOS runner"
-)]
 #[test]
 fn spawn_envp_is_the_whole_environment() {
     let directory = tempfile::tempdir().expect("a temporary directory");
