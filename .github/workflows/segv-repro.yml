@@ -1,8 +1,9 @@
 # THROWAWAY, for the ci/segv-repro branch only, which has no other workflow.
 #
 # tests/ported_swift_python died of SIGSEGV once on the x86_64 Linux runner, 0.46 s
-# after "running 33 tests" and before any test reported. This runs the test binary many
-# times, with core dumps on, at a few commits, and prints the stacks of what crashes.
+# after "running 33 tests" and before any test reported. This runs the test many times,
+# with core dumps on, at a few commits, and prints the stacks of what crashes. One job
+# runs it through cargo, as CI does, to see whether running the binary directly matters.
 
 name: SIGSEGV repro
 
@@ -12,21 +13,29 @@ on:
 
 jobs:
   stress:
-    name: ${{ matrix.name }} (${{ matrix.shard }})
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-        name: [before-17.32.1, frida-17.32.1, deinit-fix]
         include:
           - name: before-17.32.1
             ref: d39d696498841651b27708f53adf5dfb9ff169dd
+            mode: direct
+            runs: 300
           - name: frida-17.32.1
             ref: 7fa92a8e99730d87cac6158e81ede18c9b4d03a3
+            mode: direct
+            runs: 300
           - name: deinit-fix
             ref: c17af634a5cc5b4c97497459ae5da450da4ecf3a
+            mode: direct
+            runs: 300
+          - name: deinit-fix-under-cargo
+            ref: c17af634a5cc5b4c97497459ae5da450da4ecf3a
+            mode: cargo
+            runs: 200
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,32 +59,45 @@ jobs:
           test -x "$bin"
           echo "BIN=$bin" >> "$GITHUB_ENV"
           echo "test binary: $bin"
-      - name: Run it 700 times
+      - name: Run it many times
+        env:
+          MODE: ${{ matrix.mode }}
+          RUNS: ${{ matrix.runs }}
         run: |
-          set -uo pipefail
+          # The step's shell is `bash -e`, and the point is to go on after a failure.
+          set +e
+          set -u
           mkdir -p "$RUNNER_TEMP/cores"
           sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%p"
           ulimit -c unlimited
           cd frida
-          runs=700 segv=0 other=0 shown=0
-          for i in $(seq 1 "$runs"); do
-            "$BIN" > "$RUNNER_TEMP/out.log" 2>&1
+          segv=0 other=0 shown=0
+          for i in $(seq 1 "$RUNS"); do
+            if [ "$MODE" = cargo ]; then
+              cargo test --target x86_64-unknown-linux-gnu --all-features \
+                --test ported_swift_python > "$RUNNER_TEMP/out.log" 2>&1
+            else
+              "$BIN" > "$RUNNER_TEMP/out.log" 2>&1
+            fi
             status=$?
             if [ "$status" -eq 0 ]; then
               continue
             fi
-            if [ "$status" -eq 139 ]; then
+            if [ "$status" -eq 139 ] || grep -q 'signal: 11' "$RUNNER_TEMP/out.log"; then
               segv=$((segv + 1))
             else
               other=$((other + 1))
             fi
-            if [ "$shown" -lt 4 ]; then
+            if [ "$shown" -lt 5 ]; then
               shown=$((shown + 1))
               echo "::group::run $i exited with $status"
-              tail -n 40 "$RUNNER_TEMP/out.log"
-              core=$(ls -t "$RUNNER_TEMP/cores"/core.* 2>/dev/null | head -n 1 || true)
+              tail -n 30 "$RUNNER_TEMP/out.log"
+              core=$(ls -t "$RUNNER_TEMP/cores"/core.* 2>/dev/null | head -n 1)
               if [ -n "$core" ]; then
-                gdb -batch -ex "info signal" -ex "bt 40" -ex "thread apply all bt 30" "$BIN" "$core" 2>&1 | tail -n 400
+                echo "=== BACKTRACE run $i"
+                gdb -batch -ex "bt 45" "$BIN" "$core" 2>&1 | grep -v '^\[New LWP' | tail -n 80
+                echo "=== ALL THREADS run $i"
+                gdb -batch -ex "thread apply all bt 22" "$BIN" "$core" 2>&1 | grep -v '^\[New LWP' | tail -n 500
               else
                 echo "no core file was written"
               fi
@@ -83,5 +105,5 @@ jobs:
             fi
             rm -f "$RUNNER_TEMP/cores"/core.*
           done
-          echo "RESULT ${{ matrix.name }} shard ${{ matrix.shard }}: $segv SIGSEGV and $other other failures in $runs runs"
-          echo "### ${{ matrix.name }} (${{ matrix.shard }}): $segv SIGSEGV, $other other failures, in $runs runs" >> "$GITHUB_STEP_SUMMARY"
+          echo "RESULT ${{ matrix.name }}: $segv SIGSEGV and $other other failures in $RUNS runs ($MODE)"
+          echo "### ${{ matrix.name }}: $segv SIGSEGV, $other other failures, in $RUNS runs ($MODE)" >> "$GITHUB_STEP_SUMMARY"
