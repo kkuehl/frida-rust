@@ -59,7 +59,7 @@ jobs:
           echo "BIN=$bin" >> "$GITHUB_ENV"
           nm "$bin" | grep -E ' [bBdD] .*_type_id__(once|volatile)' > "$RUNNER_TEMP/type-id-statics.txt" || true
           echo "type id statics in the binary: $(wc -l < "$RUNNER_TEMP/type-id-statics.txt")"
-          echo "MAIN_STATIC=$(nm "$bin" | awk '$3 == "main" { print $1 }')" >> "$GITHUB_ENV"
+          echo "ANCHOR_STATIC=$(nm "$bin" | awk '$3 == "g_type_fundamental_next" { print $1 }')" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/types.py" <<'EOF'
           import gdb, os
 
@@ -69,7 +69,8 @@ jobs:
           def u64(expr):
               return int(gdb.parse_and_eval("*(unsigned long *) (%s)" % expr))
 
-          base = int(gdb.parse_and_eval("(unsigned long) &main")) - int(os.environ["MAIN_STATIC"], 16)
+          # Where the binary is loaded: a C function's address now, less its address in the file.
+          base = int(gdb.parse_and_eval("(unsigned long) g_type_fundamental_next")) - int(os.environ["ANCHOR_STATIC"], 16)
           ids = {}
           for line in open(os.environ["STATICS"]):
               parts = line.split()
@@ -88,8 +89,16 @@ jobs:
           for level in range(0, 6):
               try:
                   gdb.execute("frame %d" % level, to_string=True)
-                  instance = int(gdb.parse_and_eval("(unsigned long) instance"))
               except gdb.error:
+                  continue
+              instance = None
+              for name in ("instance", "self", "obj"):
+                  try:
+                      instance = int(gdb.parse_and_eval("(unsigned long) %s" % name))
+                      break
+                  except gdb.error:
+                      pass
+              if not instance:
                   continue
               try:
                   gtype = u64(u64(instance))
@@ -129,14 +138,14 @@ jobs:
             else
               other=$((other + 1))
             fi
-            if [ "$shown" -lt 6 ]; then
+            if [ "$shown" -lt 4 ]; then
               shown=$((shown + 1))
               echo "::group::run $i exited with $status"
               tail -n 12 "$RUNNER_TEMP/out.log"
               core="$RUNNER_TEMP/cores/core.$pid"
               if [ -f "$core" ]; then
                 echo "=== CRASH $i"
-                timeout 240 gdb -batch -iex "set debuginfod enabled off" -ex "bt 12" \
+                timeout -k 5 180 gdb -batch -iex "set debuginfod enabled off" -ex "bt 12" \
                   -x "$RUNNER_TEMP/types.py" "$BIN" "$core" 2>&1 | grep -v '^\[New LWP' | tail -n 60
               else
                 echo "no core file was written"
