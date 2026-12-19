@@ -63,6 +63,9 @@ jobs:
           cat > "$RUNNER_TEMP/types.py" <<'EOF'
           import gdb, os
 
+          # The test binary is Rust, and these expressions are C.
+          gdb.execute("set language c")
+
           def u64(expr):
               return int(gdb.parse_and_eval("*(unsigned long *) (%s)" % expr))
 
@@ -113,7 +116,10 @@ jobs:
           cd frida
           segv=0 other=0 shown=0
           for i in $(seq 1 "$RUNS"); do
-            timeout 300 "$BIN" > "$RUNNER_TEMP/out.log" 2>&1
+            # Not under timeout(1): it re-raises the signal and leaves a core of its own.
+            "$BIN" > "$RUNNER_TEMP/out.log" 2>&1 &
+            pid=$!
+            wait "$pid"
             status=$?
             if [ "$status" -eq 0 ]; then
               continue
@@ -127,8 +133,8 @@ jobs:
               shown=$((shown + 1))
               echo "::group::run $i exited with $status"
               tail -n 12 "$RUNNER_TEMP/out.log"
-              core=$(ls -t "$RUNNER_TEMP/cores"/core.* 2>/dev/null | head -n 1)
-              if [ -n "$core" ]; then
+              core="$RUNNER_TEMP/cores/core.$pid"
+              if [ -f "$core" ]; then
                 echo "=== CRASH $i"
                 timeout 240 gdb -batch -iex "set debuginfod enabled off" -ex "bt 12" \
                   -x "$RUNNER_TEMP/types.py" "$BIN" "$core" 2>&1 | grep -v '^\[New LWP' | tail -n 60
