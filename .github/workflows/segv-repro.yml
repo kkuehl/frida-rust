@@ -1,9 +1,15 @@
 # THROWAWAY, for the ci/segv-repro branch only, which has no other workflow.
 #
-# tests/ported_swift_python died of SIGSEGV once on the x86_64 Linux runner, 0.46 s
-# after "running 33 tests" and before any test reported. This runs the test many times,
-# with core dumps on, at a few commits, and prints the stacks of what crashes. One job
-# runs it through cargo, as CI does, to see whether running the binary directly matters.
+# tests/ported_swift_python dies of SIGSEGV on the x86_64 Linux runner, at start-up. The
+# first stack had frida-core's DeviceManager unref an array of DeviceObserverEntry, and
+# the finalizer that ran was another class's: it took the entry's function pointer for a
+# GObject. This checks one explanation: two threads registering fundamental GTypes at
+# once (g_type_fundamental_next() and g_type_register_fundamental() are not atomic
+# together), so that two classes end up with one type id.
+#
+# For each crash it prints the stack, the type id of the instance being finalized, and
+# every pair of `*_type_id__once` statics in the core that hold the same id. One job
+# runs the tests on a single thread, where the race cannot happen.
 
 name: SIGSEGV repro
 
@@ -15,32 +21,25 @@ jobs:
   stress:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: before-17.32.1
-            ref: d39d696498841651b27708f53adf5dfb9ff169dd
-            mode: direct
+          - name: parallel
+            threads: ""
             runs: 300
-          - name: frida-17.32.1
-            ref: 7fa92a8e99730d87cac6158e81ede18c9b4d03a3
-            mode: direct
+          - name: parallel-2
+            threads: ""
             runs: 300
-          - name: deinit-fix
-            ref: c17af634a5cc5b4c97497459ae5da450da4ecf3a
-            mode: direct
+          - name: one-test-thread
+            threads: "1"
             runs: 300
-          - name: deinit-fix-under-cargo
-            ref: c17af634a5cc5b4c97497459ae5da450da4ecf3a
-            mode: cargo
-            runs: 200
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.ref }}
+          ref: c17af634a5cc5b4c97497459ae5da450da4ecf3a
       - name: Install Rust
         uses: actions-rs/toolchain@v1
         with:
@@ -58,46 +57,81 @@ jobs:
           bin=$(jq -r 'select(.reason == "compiler-artifact" and .target.name == "ported_swift_python" and .executable != null) | .executable' "$RUNNER_TEMP/build.json" | tail -n 1)
           test -x "$bin"
           echo "BIN=$bin" >> "$GITHUB_ENV"
-          echo "test binary: $bin"
+          nm "$bin" | grep -E ' [bBdD] .*_type_id__(once|volatile)' > "$RUNNER_TEMP/type-id-statics.txt" || true
+          echo "type id statics in the binary: $(wc -l < "$RUNNER_TEMP/type-id-statics.txt")"
+          echo "MAIN_STATIC=$(nm "$bin" | awk '$3 == "main" { print $1 }')" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/types.py" <<'EOF'
+          import gdb, os
+
+          def u64(expr):
+              return int(gdb.parse_and_eval("*(unsigned long *) (%s)" % expr))
+
+          base = int(gdb.parse_and_eval("(unsigned long) &main")) - int(os.environ["MAIN_STATIC"], 16)
+          ids = {}
+          for line in open(os.environ["STATICS"]):
+              parts = line.split()
+              if len(parts) != 3:
+                  continue
+              try:
+                  value = u64(base + int(parts[0], 16))
+              except gdb.error:
+                  continue
+              if value:
+                  ids.setdefault(value, []).append(parts[2])
+          print("TYPES registered: %d statics, %d distinct ids" % (sum(len(n) for n in ids.values()), len(ids)))
+          for value, names in sorted(ids.items()):
+              if len(names) > 1:
+                  print("DUPLICATE TYPE ID 0x%x: %s" % (value, ", ".join(sorted(names))))
+          for level in range(0, 6):
+              try:
+                  gdb.execute("frame %d" % level, to_string=True)
+                  instance = int(gdb.parse_and_eval("(unsigned long) instance"))
+              except gdb.error:
+                  continue
+              try:
+                  gtype = u64(u64(instance))
+              except gdb.error as e:
+                  print("INSTANCE 0x%x in frame %d: cannot read its class (%s)" % (instance, level, e))
+                  break
+              print("INSTANCE 0x%x in frame %d has type id 0x%x, which is the id of: %s"
+                    % (instance, level, gtype, ", ".join(sorted(ids.get(gtype, ["(no static holds it)"])))))
+              break
+          EOF
       - name: Run it many times
         env:
-          MODE: ${{ matrix.mode }}
           RUNS: ${{ matrix.runs }}
+          RUST_TEST_THREADS: ${{ matrix.threads }}
+          STATICS: ${{ runner.temp }}/type-id-statics.txt
         run: |
           # The step's shell is `bash -e`, and the point is to go on after a failure.
           set +e
           set -u
+          if [ -z "$RUST_TEST_THREADS" ]; then unset RUST_TEST_THREADS; fi
           mkdir -p "$RUNNER_TEMP/cores"
           sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%p"
           ulimit -c unlimited
           cd frida
           segv=0 other=0 shown=0
           for i in $(seq 1 "$RUNS"); do
-            if [ "$MODE" = cargo ]; then
-              cargo test --target x86_64-unknown-linux-gnu --all-features \
-                --test ported_swift_python > "$RUNNER_TEMP/out.log" 2>&1
-            else
-              "$BIN" > "$RUNNER_TEMP/out.log" 2>&1
-            fi
+            timeout 300 "$BIN" > "$RUNNER_TEMP/out.log" 2>&1
             status=$?
             if [ "$status" -eq 0 ]; then
               continue
             fi
-            if [ "$status" -eq 139 ] || grep -q 'signal: 11' "$RUNNER_TEMP/out.log"; then
+            if [ "$status" -eq 139 ]; then
               segv=$((segv + 1))
             else
               other=$((other + 1))
             fi
-            if [ "$shown" -lt 5 ]; then
+            if [ "$shown" -lt 6 ]; then
               shown=$((shown + 1))
               echo "::group::run $i exited with $status"
-              tail -n 30 "$RUNNER_TEMP/out.log"
+              tail -n 12 "$RUNNER_TEMP/out.log"
               core=$(ls -t "$RUNNER_TEMP/cores"/core.* 2>/dev/null | head -n 1)
               if [ -n "$core" ]; then
-                echo "=== BACKTRACE run $i"
-                gdb -batch -ex "bt 45" "$BIN" "$core" 2>&1 | grep -v '^\[New LWP' | tail -n 80
-                echo "=== ALL THREADS run $i"
-                gdb -batch -ex "thread apply all bt 22" "$BIN" "$core" 2>&1 | grep -v '^\[New LWP' | tail -n 500
+                echo "=== CRASH $i"
+                timeout 240 gdb -batch -iex "set debuginfod enabled off" -ex "bt 12" \
+                  -x "$RUNNER_TEMP/types.py" "$BIN" "$core" 2>&1 | grep -v '^\[New LWP' | tail -n 60
               else
                 echo "no core file was written"
               fi
@@ -105,5 +139,5 @@ jobs:
             fi
             rm -f "$RUNNER_TEMP/cores"/core.*
           done
-          echo "RESULT ${{ matrix.name }}: $segv SIGSEGV and $other other failures in $RUNS runs ($MODE)"
-          echo "### ${{ matrix.name }}: $segv SIGSEGV, $other other failures, in $RUNS runs ($MODE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "RESULT ${{ matrix.name }}: $segv SIGSEGV and $other other failures in $RUNS runs"
+          echo "### ${{ matrix.name }}: $segv SIGSEGV, $other other failures, in $RUNS runs" >> "$GITHUB_STEP_SUMMARY"
