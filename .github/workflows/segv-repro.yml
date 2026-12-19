@@ -28,13 +28,10 @@ jobs:
         include:
           - name: parallel
             threads: ""
-            runs: 300
+            runs: 200
           - name: parallel-2
             threads: ""
-            runs: 300
-          - name: one-test-thread
-            threads: "1"
-            runs: 300
+            runs: 200
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,7 +56,7 @@ jobs:
           echo "BIN=$bin" >> "$GITHUB_ENV"
           nm "$bin" | grep -E ' [bBdD] .*_type_id__(once|volatile)' > "$RUNNER_TEMP/type-id-statics.txt" || true
           echo "type id statics in the binary: $(wc -l < "$RUNNER_TEMP/type-id-statics.txt")"
-          echo "ANCHOR_STATIC=$(nm "$bin" | awk '$3 == "g_type_fundamental_next" { print $1 }')" >> "$GITHUB_ENV"
+          head -n 4 "$RUNNER_TEMP/type-id-statics.txt"
           cat > "$RUNNER_TEMP/types.py" <<'EOF'
           import gdb, os
 
@@ -69,20 +66,33 @@ jobs:
           def u64(expr):
               return int(gdb.parse_and_eval("*(unsigned long *) (%s)" % expr))
 
-          # Where the binary is loaded: a C function's address now, less its address in the file.
-          base = int(gdb.parse_and_eval("(unsigned long) g_type_fundamental_next")) - int(os.environ["ANCHOR_STATIC"], 16)
+          # Each static by its name in the symbol table, which the debugger relocates.
           ids = {}
+          unread = 0
           for line in open(os.environ["STATICS"]):
               parts = line.split()
               if len(parts) != 3:
                   continue
-              try:
-                  value = u64(base + int(parts[0], 16))
-              except gdb.error:
+              name = parts[2]
+              stem = name.split(".")[0]
+              for suffix in ("_type_id__once", "_type_id__volatile"):
+                  if stem.endswith(suffix):
+                      stem = stem[:-len(suffix)]
+              value = None
+              # By its symbol, or as the static of the class's get_type function.
+              for expr in ("&'%s'" % name, "&'%s_get_type'::%s" % (stem, name.split(".")[0])):
+                  try:
+                      value = u64(expr)
+                      break
+                  except gdb.error:
+                      pass
+              if value is None:
+                  unread += 1
                   continue
               if value:
                   ids.setdefault(value, []).append(parts[2])
-          print("TYPES registered: %d statics, %d distinct ids" % (sum(len(n) for n in ids.values()), len(ids)))
+          print("TYPES registered: %d statics, %d distinct ids (%d statics could not be read)"
+                % (sum(len(n) for n in ids.values()), len(ids), unread))
           for value, names in sorted(ids.items()):
               if len(names) > 1:
                   print("DUPLICATE TYPE ID 0x%x: %s" % (value, ", ".join(sorted(names))))
